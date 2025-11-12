@@ -1,0 +1,119 @@
+// Prisma schema for biometric attendance management
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum DeviceStatus {
+  ONLINE
+  OFFLINE
+  ERROR
+}
+
+enum SyncStatus {
+  SUCCESS
+  FAILED
+  WARNING
+}
+
+enum SyncType {
+  HEARTBEAT
+  EMPLOYEE_PUSH
+  ATTENDANCE_PULL
+  DEVICE_REGISTER
+}
+
+enum AttendanceType {
+  CHECK_IN
+  CHECK_OUT
+  BREAK_START
+  BREAK_END
+}
+
+enum VerificationType {
+  FINGERPRINT
+  PIN
+  RFID
+  FACE
+  UNKNOWN
+}
+
+model BiometricDevice {
+  id             String         @id @default(cuid())
+  name           String
+  location       String?
+  ipAddress      String
+  port           Int            @default(4370)
+  serialNumber   String?
+  model          String?
+  status         DeviceStatus   @default(OFFLINE)
+  lastHeartbeat  DateTime?
+  lastSync       DateTime?
+  autoSync       Boolean        @default(true)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  syncInterval   Int            @default(5)
+  registrations  Registration[]
+  attendance     AttendanceRecord[]
+  syncLogs       SyncLog[]
+}
+
+model Employee {
+  id              String             @id @default(cuid())
+  empId           String             @unique
+  name            String
+  email           String             @unique
+  profilePhotoUrl String?
+  pin             String?
+  rfid            String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  registrations   Registration[]
+  attendance      AttendanceRecord[]
+}
+
+model Registration {
+  id         String       @id @default(cuid())
+  device     BiometricDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  deviceId   String
+  employee   Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  employeeId String
+  fingerprintTemplate String?
+  synced     Boolean      @default(false)
+  metadata   Json?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  @@unique([deviceId, employeeId], name: "deviceId_employeeId")
+}
+
+model AttendanceRecord {
+  id           String           @id @default(cuid())
+  device       BiometricDevice  @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  deviceId     String
+  employee     Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  employeeId   String
+  punchTime    DateTime
+  attendanceType AttendanceType @default(CHECK_IN)
+  verifiedBy   VerificationType @default(UNKNOWN)
+  payload      Json?
+  syncedAt     DateTime?
+  createdAt    DateTime         @default(now())
+}
+
+model SyncLog {
+  id          String       @id @default(cuid())
+  device      BiometricDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  deviceId    String
+  type        SyncType
+  status      SyncStatus
+  durationMs  Int?
+  message     String?
+  syncedAt    DateTime @default(now())
+  createdAt   DateTime @default(now())
+}
